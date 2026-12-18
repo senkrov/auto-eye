@@ -1,0 +1,52 @@
+# Signing material and machine-local SDK paths
+keystore/
+*.jks
+*.keystore
+local.properties
+
+# Secrets, API keys, and service-account credentials
+.env
+.env.*
+*.env
+**/*service-account*.json
+**/*service_account*.json
+**/*serviceAccount*.json
+**/*credentials*.json
+**/*api-key*.json
+**/*apikey*.json
+**/*secret*.json
+
+# Build outputs and installable packages
+dist/
+*.apk
+*.aab
+*.ap_
+*.dex
+build/
+.gradle/
+.kotlin/
+
+# Logs and profiler captures
+logs/
+*.log
+captures/
+*.hprof
+
+# Native build scratch
+.externalNativeBuild/
+.cxx/
+
+# Model weights are fetched by scripts/fetch_yolo11n.py (Phase 2+), not committed
+app/src/main/assets/*.tflite
+app/src/main/assets/*.onnx
+app/src/main/assets/*.bin
+
+# IDE and OS
+.idea/
+*.iml
+.DS_Store
+
+# Python tooling used by model scripts
+.venv/
+__pycache__/
+*.pyc

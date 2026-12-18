@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Auto Eye</string>
+    <string name="hud_title">Auto Eye</string>
+    <string name="hud_camera_needed">Camera permission is required before a live view can start.</string>
+    <string name="hud_allow_camera">Allow camera</string>
+    <string name="hud_starting">Starting detector…</string>
+    <string name="hud_model_missing">Detector weights are not installed. The preview is live; boxes stay off until yolo11n.tflite is added.</string>
+    <string name="hud_camera_failed">Camera failed to start. %1$s</string>
+    <string name="hud_tracking">Tracking %1$d · %2$s</string>
+</resources>
