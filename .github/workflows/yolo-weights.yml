@@ -1,0 +1,56 @@
+name: Publish YOLO11n
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    name: convert and publish yolo11n.tflite
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout repository (SHA-256)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          branch="${GITHUB_REF_NAME:-master}"
+          git clone --depth=1 --branch "$branch" \
+            "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install the converter
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ultralytics onnx onnx2tf tensorflow
+
+      - name: Convert the pinned checkpoint
+        run: python3 scripts/fetch_yolo11n.py --convert
+
+      - name: Publish the release asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          file=app/src/main/assets/yolo11n.tflite
+          test -f "$file"
+          sha="$(sha256sum "$file" | awk '{print $1}')"
+          echo "sha256=$sha"
+          notes="YOLO11n LiteRT weights for com.senkrov.autoeye.
+
+          Input [1, 640, 640, 3], output [1, 84, 8400].
+          SHA-256: ${sha}"
+          if gh release view yolo11n >/dev/null 2>&1; then
+            gh release upload yolo11n "$file" --clobber
+            gh release edit yolo11n --notes "$notes"
+          else
+            gh release create yolo11n "$file" \
+              --title "yolo11n" \
+              --notes "$notes"
+          fi
