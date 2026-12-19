@@ -138,6 +138,33 @@ def fetch_checkpoint() -> Path:
     return destination
 
 
+def publish_direct_tflite(saved_model_dir: Path) -> int | None:
+    """Use a .tflite onnx2tf already wrote when it does not return a Keras model."""
+    candidates = sorted(saved_model_dir.rglob("*.tflite"))
+    if not candidates:
+        print(f"onnx2tf wrote no .tflite file under {saved_model_dir}")
+        return None
+    preferred = sorted(candidates, key=lambda path: (0 if "float16" in path.name else 1, path.name))
+    failures: list[str] = []
+    for candidate in preferred:
+        try:
+            verify_tflite_contract(candidate)
+        except SystemExit as error:
+            failures.append(str(error))
+            continue
+        ASSET_PATH.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(candidate, ASSET_PATH)
+        print(
+            "Prebuilt URL for CI: publish this file, then set AUTO_EYE_YOLO_URL and "
+            f"AUTO_EYE_YOLO_SHA256={sha256_file(ASSET_PATH)}"
+        )
+        return 0
+    print("No converted .tflite matched the tensor contract:")
+    for failure in failures:
+        print(failure)
+    return None
+
+
 def convert_checkpoint(checkpoint: Path) -> int:
     try:
         import numpy as np
@@ -159,6 +186,8 @@ def convert_checkpoint(checkpoint: Path) -> int:
         shutil.copy2(exported_path, onnx_path)
 
     try:
+        import inspect
+
         import onnx2tf  # type: ignore
     except ImportError as error:
         raise SystemExit(
@@ -168,15 +197,38 @@ def convert_checkpoint(checkpoint: Path) -> int:
     saved_model_dir = WORK_DIR / "yolo11n_saved_model"
     if saved_model_dir.exists():
         shutil.rmtree(saved_model_dir)
-    keras_model = onnx2tf.convert(
-        input_onnx_file_path=str(onnx_path),
-        output_folder_path=str(saved_model_dir),
-        output_signaturedefs=True,
-        copy_onnx_input_output_names_to_tflite=False,
-        not_use_onnxsim=True,
-        disable_strict_mode=True,
-        non_verbose=True,
-    )
+    convert_kwargs = {
+        "input_onnx_file_path": str(onnx_path),
+        "output_folder_path": str(saved_model_dir),
+        "output_signaturedefs": True,
+        "copy_onnx_input_output_names_to_tflite": False,
+        "not_use_onnxsim": True,
+        "disable_strict_mode": True,
+        "non_verbose": True,
+    }
+    # flatbuffer_direct returns None and writes a .tflite. tf_converter returns a
+    # Keras model so the wrapper below can transpose [1, 8400, 84] to [1, 84, 8400].
+    keras_model = onnx2tf.convert(**convert_kwargs)
+    print(f"onnx2tf returned {type(keras_model).__name__}")
+    written = sorted(path for path in saved_model_dir.rglob("*") if path.is_file())
+    for path in written:
+        print(f"wrote {path} ({path.stat().st_size} bytes)")
+
+    if keras_model is None:
+        published = publish_direct_tflite(saved_model_dir)
+        if published == 0:
+            return published
+        if "tflite_backend" not in inspect.signature(onnx2tf.convert).parameters:
+            raise SystemExit("onnx2tf did not return a model or a matching .tflite file")
+        print("Retrying onnx2tf with the legacy tf_converter backend")
+        shutil.rmtree(saved_model_dir)
+        keras_model = onnx2tf.convert(**convert_kwargs, tflite_backend="tf_converter")
+        print(f"onnx2tf tf_converter returned {type(keras_model).__name__}")
+        if keras_model is None:
+            published = publish_direct_tflite(saved_model_dir)
+            if published == 0:
+                return published
+            raise SystemExit("Legacy onnx2tf conversion produced no usable model")
 
     class YoloModule(tf.Module):
         def __init__(self, wrapped) -> None:
