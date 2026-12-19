@@ -1,6 +1,6 @@
 # Auto Eye
 
-Real-time vehicle recognition HUD for a phone camera. Package id `com.senkrov.autoeye`. The rear camera previews at 1080p, runs YOLO11n when `yolo11n.tflite` is installed, and draws tracking boxes. Make, model, and price are not wired up yet.
+Real-time vehicle recognition HUD for a phone camera. Package id `com.senkrov.autoeye`. The rear camera previews at 1080p, runs YOLO11n after the app downloads `yolo11n.tflite`, and draws tracking boxes. Make, model, and price are not wired up yet.
 
 Target device: Samsung Galaxy S26 Ultra (`minSdk` 34, `targetSdk` 36, `arm64-v8a` only, 16 KB ELF page alignment for native libraries).
 
@@ -27,13 +27,13 @@ JDK 21 and Android SDK 36, on a machine that has them or in GitHub Actions. Poin
 python3 scripts/check_elf_alignment.py app/build/outputs/apk/debug/AutoEye-debug.apk
 ```
 
-The debug APK is `app/build/outputs/apk/debug/AutoEye-debug.apk`. Release signing is not configured. There is no keystore in this repo.
+The debug APK is `app/build/outputs/apk/debug/AutoEye-debug.apk`. CI signs it with the `AUTO_EYE_DEBUG_KEYSTORE_BASE64` secret. There is no keystore in this repo. Release signing is not configured.
 
 GitHub Actions (`.github/workflows/android-ci.yml`) runs the same three Gradle tasks on pushes to `master` and on `workflow_dispatch`, checks ELF alignment, and uploads the debug APK as the `AutoEye-debug` artifact.
 
-## Detector weights (Phase 2)
+## Detector weights
 
-The app build does not download models and does not read any other checkout. `app/src/main/assets/*.tflite` is gitignored and is not in this repo. CI still assembles without the file: the preview opens and the HUD says the weights are missing.
+`app/src/main/assets/*.tflite` stays gitignored. CI still assembles the APK without the file. The Publish YOLO11n workflow converts the pinned checkpoint and uploads `yolo11n.tflite` to the `yolo11n` release. On first launch the app downloads that asset into private storage, checks that it is larger than 1 MB, and checks the SHA-256 pinned in `YoloWeights`. A failed check leaves the preview up and the boxes off.
 
 A published prebuilt `yolo11n.tflite` URL is still TBD. When one exists, `scripts/fetch_yolo11n.py` downloads it only if both `AUTO_EYE_YOLO_URL` and `AUTO_EYE_YOLO_SHA256` are set. The file must be larger than 1 MB, with input `[1, 640, 640, 3]` and output `[1, 84, 8400]`. Shape verification runs when `ai-edge-litert` or `tensorflow` is installed. The SHA-256 check always runs for a URL download.
 

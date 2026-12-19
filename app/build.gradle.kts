@@ -15,11 +15,24 @@ android {
         applicationId = "com.senkrov.autoeye"
         minSdk = 34
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
+        }
+    }
+
+    signingConfigs {
+        getByName("debug") {
+            val store = System.getenv("AUTO_EYE_DEBUG_STORE")
+            if (!store.isNullOrBlank()) {
+                storeFile = file(store)
+                storePassword = System.getenv("AUTO_EYE_DEBUG_STORE_PASSWORD")
+                storeType = "PKCS12"
+                keyAlias = System.getenv("AUTO_EYE_DEBUG_KEY_ALIAS") ?: "androiddebugkey"
+                keyPassword = System.getenv("AUTO_EYE_DEBUG_KEY_PASSWORD")
+            }
         }
     }
 

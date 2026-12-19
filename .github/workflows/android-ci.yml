@@ -71,7 +71,23 @@ jobs:
       - name: Lint
         run: ./gradlew lintDebug --stacktrace
 
+      - name: Decode debug keystore
+        env:
+          AUTO_EYE_DEBUG_KEYSTORE_BASE64: ${{ secrets.AUTO_EYE_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${AUTO_EYE_DEBUG_KEYSTORE_BASE64}" ]; then
+            echo "AUTO_EYE_DEBUG_KEYSTORE_BASE64 is not set" >&2
+            exit 1
+          fi
+          echo "$AUTO_EYE_DEBUG_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/debug.p12"
+          echo "AUTO_EYE_DEBUG_STORE=$RUNNER_TEMP/debug.p12" >> "$GITHUB_ENV"
+
       - name: Assemble debug APK
+        env:
+          AUTO_EYE_DEBUG_STORE_PASSWORD: ${{ secrets.AUTO_EYE_DEBUG_STORE_PASSWORD }}
+          AUTO_EYE_DEBUG_KEY_PASSWORD: ${{ secrets.AUTO_EYE_DEBUG_KEY_PASSWORD }}
+          AUTO_EYE_DEBUG_KEY_ALIAS: androiddebugkey
         run: ./gradlew assembleDebug --stacktrace
 
       - name: Check 16 KB ELF page alignment

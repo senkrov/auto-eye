@@ -21,7 +21,9 @@ Detector weights (`app/src/main/assets/*.tflite`) stay gitignored. CI assembles 
 
 On the S26 Ultra inside Omalauncher (Arch Linux ARM proot), keep edits, fast unit checks that can run there, commits, and pushes local. Do not run a full Android SDK, AGP 9, or JDK 21 build inside proot unless the user explicitly asks.
 
-GitHub Actions on `master` owns `assembleDebug`, `lintDebug`, the 16 KB (`0x4000`) ELF alignment check, and the downloadable `AutoEye-debug` APK artifact.
+GitHub Actions on `master` owns `assembleDebug`, `lintDebug`, the 16 KB (`0x4000`) ELF alignment check, and the downloadable `AutoEye-debug` APK artifact. Debug APKs are signed with the `AUTO_EYE_DEBUG_KEYSTORE_BASE64` secret so a later install updates the app already on the phone. The keystore stays out of git. The first install after that secret was introduced still replaces the older build, which was signed with a one-off runner key.
+
+`yolo11n.tflite` is published by the Publish YOLO11n workflow to the `yolo11n` release. The app downloads it and checks the SHA-256 in `YoloWeights`. Do not commit the file.
 
 `../insight-ref` does not exist on the phone or in CI. Never run `git push --force`. Every commit includes a `Model: <exact model name>` trailer.
 

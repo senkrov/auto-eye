@@ -117,6 +117,7 @@ private fun statusLine(
 ): String {
     return when (status) {
         AutoEyeViewModel.Status.Starting -> stringResource(R.string.hud_starting)
+        AutoEyeViewModel.Status.FetchingModel -> stringResource(R.string.hud_model_fetching)
         AutoEyeViewModel.Status.NeedsModel -> stringResource(R.string.hud_model_missing)
         AutoEyeViewModel.Status.CameraFailed -> stringResource(R.string.hud_camera_failed, detail)
         AutoEyeViewModel.Status.Live -> stringResource(R.string.hud_tracking, boxCount, detail)

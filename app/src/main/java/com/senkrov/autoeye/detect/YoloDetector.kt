@@ -7,6 +7,7 @@ import com.google.ai.edge.litert.CompiledModel
 import com.google.ai.edge.litert.Environment
 import com.google.ai.edge.litert.TensorBuffer
 import java.io.Closeable
+import java.io.File
 
 /**
  * YOLO11n on LiteRT. GPU is preferred. CPU is the fallback. A missing asset does not throw:
@@ -38,37 +39,41 @@ class YoloDetector private constructor(
         private const val TAG = "YoloDetector"
 
         fun tryOpen(context: Context): YoloDetector? {
-            val present = runCatching { context.assets.open(ASSET_NAME).close() }.isSuccess
-            if (!present) {
-                Log.i(TAG, "$ASSET_NAME is not in assets; preview will run without detection")
+            val installed = File(context.filesDir, YoloWeights.FILE_NAME)
+            if (YoloWeights.accepts(installed)) {
+                Log.i(TAG, "Opening downloaded ${installed.name}")
+                return open(context, installed.absolutePath, ::gpuOptions, "GPU FP16")
+                    ?: open(context, installed.absolutePath, ::cpuOptions, "CPU")
+            }
+            val bundled = runCatching { context.assets.open(ASSET_NAME).close() }.isSuccess
+            if (!bundled) {
+                Log.i(TAG, "$ASSET_NAME is not installed; preview will run without detection")
                 return null
             }
-            return openGpu(context) ?: openCpu(context)
+            return open(context, null, ::gpuOptions, "GPU FP16")
+                ?: open(context, null, ::cpuOptions, "CPU")
         }
 
-        private fun openGpu(context: Context): YoloDetector? {
-            return open(context, "GPU FP16") {
-                CompiledModel.Options(Accelerator.GPU, Accelerator.CPU).apply {
-                    gpuOptions = CompiledModel.GpuOptions().copy(
-                        precision = CompiledModel.GpuOptions.Precision.FP16
-                    )
-                    cpuOptions = CompiledModel.CpuOptions().copy(numThreads = 4)
-                }
+        private fun gpuOptions(): CompiledModel.Options {
+            return CompiledModel.Options(Accelerator.GPU, Accelerator.CPU).apply {
+                gpuOptions = CompiledModel.GpuOptions().copy(
+                    precision = CompiledModel.GpuOptions.Precision.FP16
+                )
+                cpuOptions = CompiledModel.CpuOptions().copy(numThreads = 4)
             }
         }
 
-        private fun openCpu(context: Context): YoloDetector? {
-            return open(context, "CPU") {
-                CompiledModel.Options(Accelerator.CPU).apply {
-                    cpuOptions = CompiledModel.CpuOptions().copy(numThreads = 4)
-                }
+        private fun cpuOptions(): CompiledModel.Options {
+            return CompiledModel.Options(Accelerator.CPU).apply {
+                cpuOptions = CompiledModel.CpuOptions().copy(numThreads = 4)
             }
         }
 
         private fun open(
             context: Context,
-            backendName: String,
-            options: () -> CompiledModel.Options
+            filePath: String?,
+            options: () -> CompiledModel.Options,
+            backendName: String
         ): YoloDetector? {
             var environment: Environment? = null
             var model: CompiledModel? = null
@@ -76,7 +81,12 @@ class YoloDetector private constructor(
             var outputs: List<TensorBuffer>? = null
             return try {
                 environment = Environment.create(context)
-                model = CompiledModel.create(context.assets, ASSET_NAME, options(), environment)
+                val compiledOptions = options()
+                model = if (filePath == null) {
+                    CompiledModel.create(context.assets, ASSET_NAME, compiledOptions, environment)
+                } else {
+                    CompiledModel.create(filePath, compiledOptions, environment)
+                }
                 inputs = model.createInputBuffers()
                 outputs = model.createOutputBuffers()
                 check(inputs.isNotEmpty() && outputs.isNotEmpty())

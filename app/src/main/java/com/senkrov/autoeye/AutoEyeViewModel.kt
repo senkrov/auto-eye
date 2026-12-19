@@ -6,10 +6,13 @@ import androidx.camera.core.ImageProxy
 import androidx.lifecycle.AndroidViewModel
 import com.senkrov.autoeye.camera.FramePrep
 import com.senkrov.autoeye.detect.YoloDetector
+import com.senkrov.autoeye.detect.YoloWeightInstaller
+import com.senkrov.autoeye.detect.YoloWeights
 import com.senkrov.autoeye.track.LiveTracks
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.io.File
 
 class AutoEyeViewModel(application: Application) : AndroidViewModel(application) {
     data class Box(
@@ -22,6 +25,7 @@ class AutoEyeViewModel(application: Application) : AndroidViewModel(application)
 
     enum class Status {
         Starting,
+        FetchingModel,
         NeedsModel,
         Live,
         CameraFailed
@@ -42,6 +46,16 @@ class AutoEyeViewModel(application: Application) : AndroidViewModel(application)
 
     init {
         Thread({
+            val installed = File(application.filesDir, YoloWeights.FILE_NAME)
+            if (!YoloWeights.accepts(installed)) {
+                _status.value = Status.FetchingModel
+                val downloaded = runCatching { YoloWeightInstaller.install(application.filesDir) }
+                if (downloaded.isFailure) {
+                    Log.w(TAG, "Weights unavailable", downloaded.exceptionOrNull())
+                    _status.value = Status.NeedsModel
+                    return@Thread
+                }
+            }
             val opened = YoloDetector.tryOpen(application)
             detector = opened
             if (opened == null) {
