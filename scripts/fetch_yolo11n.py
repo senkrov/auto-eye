@@ -83,9 +83,18 @@ def verify_tflite_contract(path: Path) -> None:
         Interpreter = tf.lite.Interpreter
 
     interpreter = Interpreter(model_path=str(path), num_threads=2)
-    interpreter.allocate_tensors()
-    input_shape = [int(dim) for dim in interpreter.get_input_details()[0]["shape"]]
-    output_shape = [int(dim) for dim in interpreter.get_output_details()[0]["shape"]]
+    try:
+        input_shape = [int(dim) for dim in interpreter.get_input_details()[0]["shape"]]
+        output_shape = [int(dim) for dim in interpreter.get_output_details()[0]["shape"]]
+    except (RuntimeError, ValueError, IndexError) as error:
+        raise SystemExit(f"Could not read tensor shapes for {path}: {error}") from error
+    try:
+        interpreter.allocate_tensors()
+    except RuntimeError as error:
+        raise SystemExit(
+            f"{path.name} input {input_shape} output {output_shape} "
+            f"failed to allocate: {error}"
+        ) from error
     if input_shape != EXPECTED_INPUT_SHAPE or output_shape != EXPECTED_OUTPUT_SHAPE:
         raise SystemExit(
             f"Unexpected tensor shapes for {path}: input {input_shape}, output {output_shape}. "
@@ -144,7 +153,9 @@ def publish_direct_tflite(saved_model_dir: Path) -> int | None:
     if not candidates:
         print(f"onnx2tf wrote no .tflite file under {saved_model_dir}")
         return None
-    preferred = sorted(candidates, key=lambda path: (0 if "float16" in path.name else 1, path.name))
+    # The camera feeds float32 NHWC. A float16 input graph fails the CPU interpreter
+    # and does not match FramePrep, so the float32 file is the one to publish.
+    preferred = sorted(candidates, key=lambda path: (0 if "float32" in path.name else 1, path.name))
     failures: list[str] = []
     for candidate in preferred:
         try:
